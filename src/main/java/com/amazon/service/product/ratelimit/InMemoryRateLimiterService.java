@@ -20,7 +20,8 @@ public class InMemoryRateLimiterService implements RateLimiterService {
     @Override
     public RateLimitResult tryAcquire(String key, int limit, int windowSeconds) {
         long now = Instant.now().getEpochSecond();
-        Entry e = map.computeIfAbsent(key, k -> new Entry());
+        Entry
+                e = map.computeIfAbsent(key, k -> new Entry());
         synchronized (e) {
             if (e.windowExpiresAt <= now) {
                 e.counter.set(0);

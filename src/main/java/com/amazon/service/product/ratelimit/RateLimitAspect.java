@@ -21,13 +21,11 @@ import java.lang.reflect.Method;
 public class RateLimitAspect {
 
     private final RateLimiterService redisLimiter;
-    private final RateLimiterService inMemoryLimiter;
 
     private final ExpressionParser parser = new SpelExpressionParser();
 
-    public RateLimitAspect(RedisRateLimiterService redisLimiter, InMemoryRateLimiterService inMemoryLimiter) {
+    public RateLimitAspect(RedisRateLimiterService redisLimiter) {
         this.redisLimiter = redisLimiter;
-        this.inMemoryLimiter = inMemoryLimiter;
     }
 
     @Around("@annotation(com.amazon.service.product.ratelimit.RateLimit)")
@@ -42,24 +40,15 @@ public class RateLimitAspect {
         int limit = rl.limit();
         int window = rl.periodSeconds();
         String keyExpr = rl.key();
-
         String key = buildKey(pjp, method, keyExpr);
-
         try {
             RateLimitResult res = redisLimiter.tryAcquire(key, limit, window);
             if (!res.allowed()) {
                 throw new RateLimitExceededException("Rate limit exceeded", res.ttlSeconds());
             }
         } catch (Exception ex) {
-            if (rl.fallbackOnError()) {
-                // attempt in-memory fallback
-                RateLimitResult res = inMemoryLimiter.tryAcquire(key, limit, window);
-                if (!res.allowed()) {
-                    throw new RateLimitExceededException("Rate limit exceeded (in-memory)", res.ttlSeconds());
-                }
-            } else {
-                // fail-open: allow the request if fallback disabled
-            }
+            System.out.println("Error in Redis rate limiter: " + ex.getMessage());
+            throw new RateLimitExceededException("Rate limit check failed", -1);
         }
 
         return pjp.proceed();
